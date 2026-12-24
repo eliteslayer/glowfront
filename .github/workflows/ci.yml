@@ -1,0 +1,23 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm run install:all
+      - name: Typecheck (shared, server, app)
+        run: npm run typecheck
+      - name: Unit + integration tests
+        run: npm test
+      - name: Bundle app for Android and iOS
+        working-directory: app
+        run: npx expo export --platform android --platform ios --output-dir /tmp/export

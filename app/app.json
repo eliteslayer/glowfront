@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "Glowfront",
+    "slug": "glowfront",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#070b16",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.glowfront.game",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+      }
+    },
+    "android": {
+      "package": "app.glowfront.game",
+      "adaptiveIcon": {
+        "backgroundColor": "#070b16",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png"
+      },
+      "permissions": ["android.permission.CAMERA"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Glowfront shows your camera live as the backdrop for the game. Video is never recorded or sent anywhere.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
+        "expo-sensors",
+        { "motionPermission": "Glowfront uses motion sensors to track where you are aiming your phone." }
+      ],
+      "expo-screen-orientation"
+    ],
+    "extra": {
+      "eas": {}
+    }
+  }
+}

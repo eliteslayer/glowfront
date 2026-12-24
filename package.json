@@ -1,0 +1,13 @@
+{
+  "name": "glowfront",
+  "private": true,
+  "description": "Original real-time multiplayer AR laser-tag party game (Android + iOS)",
+  "license": "MIT",
+  "scripts": {
+    "install:all": "npm --prefix shared install && npm --prefix server install && npm --prefix app install",
+    "test": "npm --prefix shared test && npm --prefix server test",
+    "typecheck": "npm --prefix shared run typecheck && npm --prefix server run typecheck && npm --prefix app run typecheck",
+    "server": "npm --prefix server start",
+    "app": "npm --prefix app start"
+  }
+}
