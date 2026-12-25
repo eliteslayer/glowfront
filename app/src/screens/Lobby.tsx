@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { ArenaMap } from '../components/ArenaMap';
 import { Button, Card, Chip, H, P } from '../components/ui';
@@ -11,16 +11,22 @@ import {
   SCORE_LIMIT_OPTIONS,
   WEAPONS,
   WEAPON_IDS,
+  BOT_LEVELS,
+  BOT_LEVEL_IDS,
   maxPlayersFor,
+  type BotLevel,
 } from '../../../shared/src/index';
 
 export function Lobby(props: { onCalibrate: () => void }) {
   const { state, me, isHost, client, error } = useGame();
   const { width } = useWindowDimensions();
+  const [botLevel, setBotLevel] = useState<BotLevel>('normal');
   if (!state || !me) return null;
   const s = state.settings;
   const connected = state.players.filter((p) => p.connected);
   const everyoneReady = connected.every((p) => p.id === state.hostId || p.ready);
+  const botCount = state.players.filter((p) => p.bot).length;
+  const full = state.players.length >= maxPlayersFor(s.mode);
   const canStart = isHost && connected.length >= 2 && everyoneReady && me.calibrated;
   const calibrated = me.calibrated && aim.calibrated;
 
@@ -33,7 +39,11 @@ export function Lobby(props: { onCalibrate: () => void }) {
         </View>
         <Button label="Leave" kind="ghost" onPress={() => client.leave()} />
       </View>
-      <P dim>Share this code. Friends tap “Join room” and enter it.</P>
+      <P dim>
+        {botCount > 0 && state.players.length === botCount + 1
+          ? 'Solo practice: the computer players are ready — calibrate, then start.'
+          : 'Share this code. Friends tap “Join room” and enter it.'}
+      </P>
 
       <Card style={{ marginTop: 12 }}>
         <H>
@@ -47,11 +57,24 @@ export function Lobby(props: { onCalibrate: () => void }) {
               {p.id === state.hostId ? '  ★' : ''}
               {p.id === me.id ? '  (you)' : ''}
             </Text>
+            {isHost && p.bot && <Chip label="Remove" onPress={() => client.send({ t: 'removeBot', id: p.id })} />}
             <Text style={styles.small}>
-              {!p.connected ? 'offline' : p.id === state.hostId ? (p.calibrated ? 'host · calibrated' : 'host') : p.ready ? 'READY' : p.calibrated ? 'calibrated' : '…'}
+              {p.bot ? 'BOT' : !p.connected ? 'offline' : p.id === state.hostId ? (p.calibrated ? 'host · calibrated' : 'host') : p.ready ? 'READY' : p.calibrated ? 'calibrated' : '…'}
             </Text>
           </View>
         ))}
+        {isHost && (
+          <View style={{ marginTop: 8 }}>
+            <Text style={styles.small}>COMPUTER OPPONENTS</Text>
+            <View style={styles.wrap}>
+              {BOT_LEVEL_IDS.map((l) => (
+                <Chip key={l} label={BOT_LEVELS[l].name} selected={botLevel === l} onPress={() => setBotLevel(l)} />
+              ))}
+            </View>
+            <View style={{ height: 8 }} />
+            <Button label="＋ Add bot" kind="ghost" disabled={full} onPress={() => client.send({ t: 'addBot', level: botLevel })} />
+          </View>
+        )}
       </Card>
 
       <Card>

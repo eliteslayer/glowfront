@@ -136,6 +136,19 @@ describe('server', () => {
     expect(await closed).toBe(1008);
   });
 
+  it('solo practice: a lone player gets bots, can start, and the room is freed when they leave', async () => {
+    const a = await mk();
+    a.send({ t: 'create', name: 'Solo', solo: { bots: 2, level: 'easy' } });
+    await a.until(() => !!a.state && a.state.players.length === 3);
+    expect(a.state.players.filter((p) => p.bot)).toHaveLength(2);
+    a.send({ t: 'calibrated', value: true });
+    a.send({ t: 'start' });
+    await a.until(() => a.state.phase === 'countdown');
+    a.send({ t: 'leave' });
+    await a.until(() => a.msgs.some((m) => m.t === 'left'));
+    await a.until(() => srv.roomCount() === 0);
+  });
+
   it('exposes a health endpoint', async () => {
     const res = await fetch(`http://127.0.0.1:${srv.port}/healthz`);
     expect(await res.json()).toMatchObject({ ok: true });

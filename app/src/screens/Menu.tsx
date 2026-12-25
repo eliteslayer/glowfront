@@ -5,7 +5,16 @@ import { Button, Card, Chip, H, P } from '../components/ui';
 import { client, useGame } from '../game';
 import { DEFAULT_SERVER_URL, useSettings } from '../settings';
 import { colors } from '../theme';
-import { normaliseCode, normaliseName, WEAPONS, WEAPON_IDS } from '../../../shared/src/index';
+import {
+  BOT_LEVELS,
+  BOT_LEVEL_IDS,
+  MAX_SOLO_BOTS,
+  normaliseCode,
+  normaliseName,
+  WEAPONS,
+  WEAPON_IDS,
+  type BotLevel,
+} from '../../../shared/src/index';
 
 export type MenuRoute = 'home' | 'howto' | 'settings' | 'about';
 
@@ -70,6 +79,8 @@ export function Home(props: { go: (r: MenuRoute) => void }) {
   const { status, error } = useGame();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [soloBots, setSoloBots] = useState(2);
+  const [soloLevel, setSoloLevel] = useState<BotLevel>('normal');
   const [localError, setLocalError] = useState<string | null>(null);
 
   const name = normaliseName(settings.name);
@@ -103,6 +114,29 @@ export function Home(props: { go: (r: MenuRoute) => void }) {
           style={styles.input}
           autoCapitalize="none"
           autoCorrect={false}
+        />
+      </Card>
+
+      <Card>
+        <H>Solo practice</H>
+        <P dim>No friends nearby? Play against computer opponents. They appear as markers around an imaginary ring.</P>
+        <Text style={styles.small}>OPPONENTS</Text>
+        <View style={styles.row}>
+          {Array.from({ length: MAX_SOLO_BOTS }, (_, i) => i + 1).map((n) => (
+            <Chip key={n} label={`${n}`} selected={soloBots === n} onPress={() => setSoloBots(n)} />
+          ))}
+        </View>
+        <Text style={styles.small}>DIFFICULTY</Text>
+        <View style={styles.row}>
+          {BOT_LEVEL_IDS.map((l) => (
+            <Chip key={l} label={BOT_LEVELS[l].name} selected={soloLevel === l} onPress={() => setSoloLevel(l)} />
+          ))}
+        </View>
+        <View style={{ height: 10 }} />
+        <Button
+          label="Start solo practice"
+          disabled={busy}
+          onPress={() => run(() => client.create(settings.serverUrl, name!, { bots: soloBots, level: soloLevel }))}
         />
       </Card>
 
@@ -161,6 +195,10 @@ export function HowToPlay(props: { back: () => void }) {
         <P>2. Everyone picks a spot on the map and stands on the matching place in the real room.</P>
         <P>3. Mark the centre of the ring (a cushion works). Each player calibrates: aim at the centre, then turn to aim at the next spot on your right.</P>
         <P>4. Tap Ready. The host starts; a 10 second countdown follows. Point at the centre when it ends — the game re-centres your aim.</P>
+      </Card>
+      <Card>
+        <H>Playing alone</H>
+        <P>Tap “Start solo practice” on the home screen and pick 1–3 computer opponents and a difficulty. Pretend a ring of players surrounds you: pick your spot, calibrate (centre, then the next spot 60° to your right) and turn on the spot to find the glowing markers. Bots hip-fire with limited accuracy, and respect the same health, ammo, respawn and shield rules as people.</P>
       </Card>
       <Card>
         <H>Rules</H>
@@ -276,4 +314,5 @@ const styles = StyleSheet.create({
   },
   error: { color: colors.red, marginVertical: 8, fontWeight: '700' },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  small: { color: colors.dim, fontSize: 11, fontWeight: '800', letterSpacing: 1.2, marginTop: 8, marginBottom: 4 },
 });

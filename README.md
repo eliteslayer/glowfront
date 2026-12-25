@@ -20,8 +20,8 @@ shoot at. Free-for-all (2–4 players) and Teams (up to 3 v 3), joined with a fo
 ```
 
 * **`shared/`** – pure TypeScript: rules and tuning, wire protocol + validation, the authoritative `Room` engine and the
-  aim-calibration maths. 24 unit tests.
-* **`server/`** – a small WebSocket server (rooms, reconnect/resume, rate limiting, health check). 5 integration tests
+  aim-calibration maths. 31 unit tests.
+* **`server/`** – a small WebSocket server (rooms, reconnect/resume, rate limiting, health check). 6 integration tests
   plus a real-time bot match (`npm run e2e`).
 * **`app/`** – the Expo app for both platforms: menus, lobby, calibration, AR game screen, results.
 
@@ -47,7 +47,7 @@ Prerequisites: Node 22+, and the Expo Go app (or a dev build) on your phones.
 
 ```bash
 npm run install:all     # shared + server + app dependencies
-npm test                # 29 tests
+npm test                # 37 tests
 npm run server          # game server on :8080
 ```
 
@@ -113,7 +113,7 @@ npx eas-cli@latest build --profile preview --platform ios       # needs an Apple
   report any device where the aim direction feels mirrored or scaled.
 * Cheating: the server trusts each phone's reported aim direction (it is a friends-in-a-room party game). Everything
   else – ammo, cooldown, damage, scoring, respawn, timing – is server-authoritative.
-* Not included yet: solo drone mode, sound effects, unlockables/cosmetics (intentionally – no purchases or ads).
+* Solo practice vs 1–3 server-side bots (Easy / Normal / Hard) is included. Not included yet: drone modes, sound effects, unlockables/cosmetics (intentionally – no purchases or ads).
 * Aim only tracks left/right turning; shots are resolved on a flat plane at chest height.
 
 ## Safety

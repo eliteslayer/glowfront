@@ -1,4 +1,4 @@
-import type { ClientMessage, GameEvent, RoomState, ServerMessage } from '../../../shared/src/index';
+import type { ClientMessage, GameEvent, RoomState, ServerMessage, SoloOptions } from '../../../shared/src/index';
 
 export type ConnStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting';
 
@@ -111,8 +111,8 @@ export class GameClient {
     });
   }
 
-  async create(url: string, name: string): Promise<void> {
-    await this.begin(url, { t: 'create', name });
+  async create(url: string, name: string, solo?: SoloOptions): Promise<void> {
+    await this.begin(url, solo ? { t: 'create', name, solo } : { t: 'create', name });
   }
 
   async join(url: string, code: string, name: string): Promise<void> {

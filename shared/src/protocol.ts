@@ -8,6 +8,9 @@ import {
   SCORE_LIMIT_OPTIONS,
   ARENA_RADIUS_OPTIONS,
   MAX_SPOTS,
+  BOT_LEVEL_IDS,
+  MAX_SOLO_BOTS,
+  BotLevel,
 } from './rules';
 
 export type Phase = 'lobby' | 'countdown' | 'live' | 'finished';
@@ -21,6 +24,8 @@ export interface PlayerView {
   ready: boolean;
   calibrated: boolean;
   connected: boolean;
+  /** True for computer-controlled opponents. */
+  bot: boolean;
   alive: boolean;
   health: number;
   ammo: number;
@@ -79,11 +84,19 @@ export type GameEvent =
 
 /* ------------------------------------------------------------- client → server */
 
+/** Solo practice: the room is created with this many computer opponents. */
+export interface SoloOptions {
+  bots: number;
+  level: BotLevel;
+}
+
 export type ClientMessage =
-  | { t: 'create'; name: string }
+  | { t: 'create'; name: string; solo?: SoloOptions }
   | { t: 'join'; code: string; name: string }
   | { t: 'resume'; code: string; token: string }
   | { t: 'leave' }
+  | { t: 'addBot'; level: BotLevel }
+  | { t: 'removeBot'; id: string }
   | { t: 'setSpot'; spot: number }
   | { t: 'setWeapon'; weapon: WeaponId }
   | { t: 'setSettings'; settings: Partial<RoomSettings> }
@@ -132,14 +145,32 @@ function num(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
+function parseLevel(v: unknown): BotLevel | null {
+  return typeof v === 'string' && (BOT_LEVEL_IDS as string[]).includes(v) ? (v as BotLevel) : null;
+}
+
 /** Validate untrusted JSON from a socket. Returns null when malformed. */
 export function parseClientMessage(raw: unknown): ClientMessage | null {
   if (!isObj(raw) || typeof raw.t !== 'string') return null;
   switch (raw.t) {
     case 'create': {
       const name = normaliseName(raw.name);
-      return name ? { t: 'create', name } : null;
+      if (!name) return null;
+      if (raw.solo === undefined) return { t: 'create', name };
+      if (!isObj(raw.solo)) return null;
+      const bots = num(raw.solo.bots);
+      const level = parseLevel(raw.solo.level);
+      if (bots === null || !Number.isInteger(bots) || bots < 1 || bots > MAX_SOLO_BOTS || !level) return null;
+      return { t: 'create', name, solo: { bots, level } };
     }
+    case 'addBot': {
+      const level = parseLevel(raw.level);
+      return level ? { t: 'addBot', level } : null;
+    }
+    case 'removeBot':
+      return typeof raw.id === 'string' && raw.id.length > 0 && raw.id.length <= 100
+        ? { t: 'removeBot', id: raw.id }
+        : null;
     case 'join': {
       const name = normaliseName(raw.name);
       const code = normaliseCode(raw.code);

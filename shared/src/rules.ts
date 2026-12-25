@@ -103,6 +103,31 @@ export function maxPlayersFor(mode: GameMode): number {
   return mode === 'teams' ? MAX_PLAYERS_TEAMS : MAX_PLAYERS_FFA;
 }
 
+/* -------------------------------------------------------------------- bots */
+
+export type BotLevel = 'easy' | 'normal' | 'hard';
+export const BOT_LEVEL_IDS: BotLevel[] = ['easy', 'normal', 'hard'];
+export const MAX_SOLO_BOTS = 3;
+
+export interface BotSpec {
+  name: string;
+  /** A bot takes a shot every `minDelayMs`..`maxDelayMs` (uniformly random) while it has a target. */
+  minDelayMs: number;
+  maxDelayMs: number;
+  /** Standard deviation of the bot's aiming error, radians. Bots always hip-fire. */
+  aimErrorRad: number;
+}
+
+const deg = (d: number) => (d * Math.PI) / 180;
+
+export const BOT_LEVELS: Record<BotLevel, BotSpec> = {
+  easy: { name: 'Easy', minDelayMs: 1400, maxDelayMs: 2600, aimErrorRad: deg(28) },
+  normal: { name: 'Normal', minDelayMs: 900, maxDelayMs: 1700, aimErrorRad: deg(15) },
+  hard: { name: 'Hard', minDelayMs: 650, maxDelayMs: 1300, aimErrorRad: deg(9) },
+};
+
+export const BOT_NAMES = ['Echo', 'Flux', 'Nova-9', 'Orbit', 'Pixel', 'Quark', 'Rift', 'Spark'];
+
 /* ---------------------------------------------------------------- geometry */
 
 export function wrapAngle(a: number): number {

@@ -1,4 +1,8 @@
 import {
+  BOT_LEVELS,
+  BOT_NAMES,
+  BotLevel,
+  bearing,
   AIM_ASSIST_ADS_RAD,
   AIM_ASSIST_HIP_RAD,
   COUNTDOWN_MS,
@@ -38,6 +42,10 @@ interface Player {
   calibrated: boolean;
   connected: boolean;
   disconnectedAt: number;
+  /** Computer-controlled opponent. Always connected, calibrated and ready. */
+  bot: boolean;
+  level: BotLevel;
+  nextShotAt: number;
   alive: boolean;
   health: number;
   ammo: number;
@@ -69,6 +77,10 @@ export class Room {
   private countdownEndsAt = 0;
   private endsAt = 0;
   private results: MatchResults | null = null;
+  private botSeq = 0;
+
+  /** Source of randomness for bots; replace in tests for determinism. */
+  rng: () => number = Math.random;
 
   constructor(
     public readonly code: string,
@@ -86,13 +98,49 @@ export class Room {
     return this.players.has(id);
   }
 
+  /** Connected human players (bots do not keep a room alive). */
   connectedCount(): number {
     let n = 0;
-    for (const p of this.players.values()) if (p.connected) n++;
+    for (const p of this.players.values()) if (p.connected && !p.bot) n++;
+    return n;
+  }
+
+  /** Human players, connected or not. */
+  humanCount(): number {
+    let n = 0;
+    for (const p of this.players.values()) if (!p.bot) n++;
     return n;
   }
 
   addPlayer(id: string, name: string): void {
+    this.insert(id, name, false, 'normal');
+  }
+
+  /** Host adds a computer opponent in the lobby. Returns the bot's id. */
+  addBot(requesterId: string, level: BotLevel): string {
+    this.requireLobby();
+    if (requesterId !== this.hostId) throw new GameError('not_host', 'Only the host can add bots.');
+    if (!(level in BOT_LEVELS)) throw new GameError('bad_level', 'Unknown bot level.');
+    const used = new Set([...this.players.values()].map((p) => p.name.toLowerCase()));
+    let name = '';
+    for (let i = 0; !name; i++) {
+      const base = BOT_NAMES[i % BOT_NAMES.length]!;
+      const candidate = i < BOT_NAMES.length ? `Bot ${base}` : `Bot ${base} ${Math.floor(i / BOT_NAMES.length) + 1}`;
+      if (!used.has(candidate.toLowerCase())) name = candidate;
+    }
+    const id = `bot-${++this.botSeq}`;
+    this.insert(id, name, true, level);
+    return id;
+  }
+
+  removeBot(requesterId: string, botId: string): void {
+    this.requireLobby();
+    if (requesterId !== this.hostId) throw new GameError('not_host', 'Only the host can remove bots.');
+    if (!this.players.get(botId)?.bot) throw new GameError('no_player', 'Unknown bot.');
+    this.players.delete(botId);
+  }
+
+  private insert(id: string, name: string, bot: boolean, level: BotLevel): void {
     if (this.phase !== 'lobby') throw new GameError('in_progress', 'A match is already in progress.');
     if (this.players.size >= maxPlayersFor(this.settings.mode)) throw new GameError('room_full', 'This room is full.');
     const lower = name.toLowerCase();
@@ -104,10 +152,13 @@ export class Room {
       name,
       spot: null,
       weapon: 'pulse',
-      ready: false,
-      calibrated: false,
+      ready: bot,
+      calibrated: bot,
       connected: true,
       disconnectedAt: 0,
+      bot,
+      level,
+      nextShotAt: 0,
       alive: true,
       health: MAX_HEALTH,
       ammo: WEAPONS.pulse.magazine,
@@ -122,7 +173,7 @@ export class Room {
     };
     this.players.set(id, player);
     player.spot = this.pickFreeSpot();
-    if (!this.hostId) this.hostId = id;
+    if (!this.hostId && !bot) this.hostId = id;
   }
 
   removePlayer(id: string): void {
@@ -143,16 +194,21 @@ export class Room {
   }
 
   private migrateHost(): void {
+    // Only humans can host; bots never do.
     let next = '';
     for (const p of this.players.values()) {
-      if (p.connected) {
+      if (p.connected && !p.bot) {
         next = p.id;
         break;
       }
     }
     if (!next) {
-      const first = this.players.keys().next();
-      next = first.done ? '' : first.value;
+      for (const p of this.players.values()) {
+        if (!p.bot) {
+          next = p.id;
+          break;
+        }
+      }
     }
     this.hostId = next;
   }
@@ -226,7 +282,7 @@ export class Room {
 
   /** After a mode switch every player must re-confirm. Spots stay put (team = spot parity in teams mode). */
   private reassignSpotsForMode(): void {
-    for (const p of this.players.values()) p.ready = false;
+    for (const p of this.players.values()) p.ready = p.bot;
   }
 
   setCalibrated(id: string, value: boolean): void {
@@ -296,7 +352,7 @@ export class Room {
         continue;
       }
       this.resetPlayerForMatch(p);
-      p.ready = false;
+      p.ready = p.bot;
     }
     if (!this.players.has(this.hostId)) this.migrateHost();
   }
@@ -309,6 +365,7 @@ export class Room {
     p.lastFireAt = 0;
     p.protectedUntil = 0;
     p.respawnAt = 0;
+    p.nextShotAt = 0;
     p.kills = 0;
     p.deaths = 0;
     p.shots = 0;
@@ -413,6 +470,7 @@ export class Room {
           changed = true;
         }
       }
+      if (this.runBots(now)) changed = true;
       if (this.checkEnd()) changed = true;
     }
     if (this.phase === 'lobby') {
@@ -424,6 +482,45 @@ export class Room {
       }
     }
     return changed;
+  }
+
+  private botDelay(level: BotLevel): number {
+    const spec = BOT_LEVELS[level];
+    return spec.minDelayMs + this.rng() * (spec.maxDelayMs - spec.minDelayMs);
+  }
+
+  private gaussian(): number {
+    const u = Math.max(this.rng(), 1e-9);
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * this.rng());
+  }
+
+  /** Bots pick a random live opponent and hip-fire at them with level-dependent error. Returns true if any bot shot. */
+  private runBots(now: number): boolean {
+    let acted = false;
+    for (const b of this.players.values()) {
+      if (!b.bot || !b.alive || b.spot === null) continue;
+      if (b.nextShotAt === 0) {
+        b.nextShotAt = now + this.botDelay(b.level); // first shot is not instant
+        continue;
+      }
+      if (now < b.nextShotAt) continue;
+      b.nextShotAt = now + this.botDelay(b.level);
+      if (b.reloadingUntil > now) continue;
+      const myTeam = this.teamOf(b.id);
+      const foes: Player[] = [];
+      for (const o of this.players.values()) {
+        if (o.id === b.id || !o.alive || !o.connected || o.spot === null || o.protectedUntil > now) continue;
+        if (myTeam && this.teamOf(o.id) === myTeam) continue;
+        foes.push(o);
+      }
+      if (foes.length === 0) continue;
+      const target = foes[Math.min(foes.length - 1, Math.floor(this.rng() * foes.length))]!;
+      const r = this.settings.arenaRadiusM;
+      const yaw = bearing(spotPosition(b.spot, r), spotPosition(target.spot!, r)) + this.gaussian() * BOT_LEVELS[b.level].aimErrorRad;
+      this.fire(b.id, yaw, false);
+      acted = true;
+    }
+    return acted;
   }
 
   private beginLive(now: number): void {
@@ -515,6 +612,7 @@ export class Room {
       ready: p.ready,
       calibrated: p.calibrated,
       connected: p.connected,
+      bot: p.bot,
       alive: p.alive,
       health: p.health,
       ammo: p.ammo,

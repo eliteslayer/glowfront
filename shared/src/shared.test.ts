@@ -340,3 +340,119 @@ describe('protocol validation', () => {
     expect(parseClientMessage({ t: 'create', name: '<b>Hi</b>\u0000' })).toEqual({ t: 'create', name: 'bHi/b' });
   });
 });
+
+describe('bots (solo practice)', () => {
+  function soloRoom(level: 'easy' | 'normal' | 'hard', bots = 2) {
+    let t = 5_000_000;
+    const events: GameEvent[] = [];
+    const room = new Room('SOLO', () => t, (e) => events.push(e));
+    // deterministic pseudo-random sequence
+    let seed = 12345;
+    room.rng = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    room.addPlayer('me', 'Me');
+    for (let i = 0; i < bots; i++) room.addBot('me', level);
+    room.setCalibrated('me', true);
+    return { room, events, advance: (ms: number) => ((t += ms), room.tick()) };
+  }
+
+  it('adds bots that are ready and calibrated, and lets a lone human start a match', () => {
+    const { room } = soloRoom('normal', 2);
+    const snap = room.snapshot();
+    expect(snap.players.filter((p) => p.bot)).toHaveLength(2);
+    expect(snap.players.filter((p) => p.bot).every((p) => p.ready && p.calibrated && p.connected)).toBe(true);
+    expect(new Set(snap.players.map((p) => p.spot)).size).toBe(3);
+    expect(snap.hostId).toBe('me');
+    room.start('me');
+    expect(room.phase).toBe('countdown');
+  });
+
+  it('only the host can add/remove bots, only in the lobby, and respects capacity', () => {
+    const { room } = soloRoom('easy', 3); // human + 3 bots = FFA cap of 4
+    expect(() => room.addBot('me', 'easy')).toThrow(GameError);
+    const bot = room.snapshot().players.find((p) => p.bot)!;
+    expect(() => room.removeBot('stranger', bot.id)).toThrow(GameError);
+    expect(() => room.removeBot('me', 'me')).toThrow(GameError); // cannot remove a human
+    room.removeBot('me', bot.id);
+    expect(room.size).toBe(3);
+    room.addBot('me', 'easy');
+    room.start('me');
+    expect(() => room.addBot('me', 'easy')).toThrow(GameError);
+  });
+
+  it('does not count bots as connected humans and never makes a bot the host', () => {
+    const { room } = soloRoom('normal', 2);
+    expect(room.connectedCount()).toBe(1);
+    expect(room.humanCount()).toBe(1);
+    room.removePlayer('me');
+    expect(room.humanCount()).toBe(0);
+    expect(room.hostId).toBe('');
+  });
+
+  it('bots shoot, score and respawn during a live match; the match ends on the score limit', () => {
+    const { room, events, advance } = soloRoom('hard', 2);
+    room.setSettings('me', { scoreLimit: 10, durationSec: 300 });
+    room.start('me');
+    advance(COUNTDOWN_MS + 1);
+    expect(room.phase).toBe('live');
+    for (let i = 0; i < 3000 && room.phase === 'live'; i++) advance(100); // up to 5 simulated minutes
+    expect(events.some((e) => e.type === 'shot' && e.shooterId.startsWith('bot-'))).toBe(true);
+    expect(events.some((e) => e.type === 'hit')).toBe(true);
+    expect(events.some((e) => e.type === 'kill')).toBe(true);
+    expect(events.some((e) => e.type === 'respawn')).toBe(true);
+    expect(room.phase).toBe('finished');
+  });
+
+  it('easy bots are far less dangerous than hard bots', () => {
+    const damage = (level: 'easy' | 'hard') => {
+      let hits = 0;
+      for (let run = 0; run < 5; run++) {
+        const { room, events, advance } = soloRoom(level, 1);
+        room.rng = (() => {
+          let s = 777 + run * 31;
+          return () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
+        })();
+        room.setSettings('me', { durationSec: 300, scoreLimit: 25 });
+        room.start('me');
+        advance(COUNTDOWN_MS + 1);
+        for (let i = 0; i < 1200 && room.phase === 'live'; i++) advance(100);
+        hits += events.filter((e) => e.type === 'hit' && e.shooterId.startsWith('bot-')).length;
+      }
+      return hits;
+    };
+    expect(damage('hard')).toBeGreaterThan(damage('easy'));
+  });
+
+  it('teams mode: bots on the human\'s team never shoot the human', () => {
+    const { room, events, advance } = soloRoom('hard', 1);
+    room.setSettings('me', { mode: 'teams', durationSec: 120, scoreLimit: 25 });
+    // one bot lands on the opposite team (spots alternate), so make a second bot to land with the human
+    room.addBot('me', 'hard');
+    const snap = room.snapshot();
+    const me = snap.players.find((p) => p.id === 'me')!;
+    const allies = snap.players.filter((p) => p.bot && p.team === me.team);
+    expect(allies.length + snap.players.filter((p) => p.bot && p.team !== me.team).length).toBe(2);
+    room.start('me');
+    advance(COUNTDOWN_MS + 1);
+    for (let i = 0; i < 600 && room.phase === 'live'; i++) advance(100);
+    for (const a of allies) {
+      expect(events.some((e) => e.type === 'hit' && e.shooterId === a.id && e.targetId === 'me')).toBe(false);
+    }
+  });
+
+  it('validates solo options and bot messages', () => {
+    expect(parseClientMessage({ t: 'create', name: 'A', solo: { bots: 2, level: 'hard' } })).toEqual({
+      t: 'create',
+      name: 'A',
+      solo: { bots: 2, level: 'hard' },
+    });
+    expect(parseClientMessage({ t: 'create', name: 'A', solo: { bots: 9, level: 'hard' } })).toBeNull();
+    expect(parseClientMessage({ t: 'create', name: 'A', solo: { bots: 1, level: 'godlike' } })).toBeNull();
+    expect(parseClientMessage({ t: 'addBot', level: 'easy' })).toEqual({ t: 'addBot', level: 'easy' });
+    expect(parseClientMessage({ t: 'addBot', level: 5 })).toBeNull();
+    expect(parseClientMessage({ t: 'removeBot', id: 'bot-1' })).toEqual({ t: 'removeBot', id: 'bot-1' });
+    expect(parseClientMessage({ t: 'removeBot' })).toBeNull();
+  });
+});

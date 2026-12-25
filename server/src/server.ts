@@ -149,6 +149,7 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
         entry = createRoom();
         try {
           entry.room.addPlayer(playerId, msg.name);
+          if (msg.solo) for (let i = 0; i < msg.solo.bots; i++) entry.room.addBot(playerId, msg.solo.level);
         } catch (e) {
           rooms.delete(entry.room.code);
           throw e;
@@ -174,6 +175,12 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
         detach(ws, true);
         send(ws, { t: 'left' });
         return;
+      case 'addBot':
+        room.addBot(id, msg.level);
+        break;
+      case 'removeBot':
+        room.removeBot(id, msg.id);
+        break;
       case 'setSpot':
         room.setSpot(id, msg.spot);
         break;
@@ -248,7 +255,7 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
       // forget sessions whose players were pruned by the engine
       for (const [pid] of entry.sessions) if (!entry.room.has(pid)) entry.sessions.delete(pid);
       markEmpty(entry);
-      if (entry.room.size === 0 || (entry.emptySince && now - entry.emptySince > emptyTtl)) {
+      if (entry.room.humanCount() === 0 || (entry.emptySince && now - entry.emptySince > emptyTtl)) {
         rooms.delete(code);
       }
     }

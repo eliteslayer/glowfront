@@ -70,6 +70,14 @@ Two-point: aim at the ring centre (bearing known from your spot), then at the ne
 the ring). The app learns the linear map from sensor rotation to world yaw, which absorbs the platform's sign and unit
 differences. *Recentre* (or the automatic recentre at GO) re-anchors the centre to cancel gyro drift.
 
+## Solo practice (bots)
+
+The host can add computer opponents in the lobby (or start a room with 1–3 of them from the home screen). Bots occupy
+ring spots, are always ready and calibrated, never host, and obey the same health, ammo, reload, respawn, shield and
+team rules as people. They pick a random live opponent every 0.65–2.6 s (depending on level), hip-fire with Gaussian
+aim error (Easy 28°, Normal 15°, Hard 9°), skip shielded targets, and never shoot teammates. A room with no human left is
+deleted immediately.
+
 ## Disconnects
 
 A dropped phone can resume its seat with a secret token for up to 30 s (lobby) – during a match it simply stays in the
