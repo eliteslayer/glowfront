@@ -15,7 +15,7 @@ closes within about a minute). Server logs contain no personal data by default.
 resulting aim direction when you fire is sent.
 **Not collected:** location, contacts, advertising IDs, microphone, analytics, crash-reporting data.
 
-**Third parties:** none by default. If you host the server behind a service (cloud host, CDN, TLS proxy), that service may
+**Third parties:** none by default. If you host the server behind a service (for the default deployment, Google Cloud Run), that service may
 log IP addresses under its own policy.
 
 **Children:** the game is intended for people aged 18 and over.

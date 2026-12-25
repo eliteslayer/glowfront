@@ -54,7 +54,7 @@ npm run server          # game server on :8080
 In a second terminal, point the app at your computer's LAN address and start Expo:
 
 ```bash
-cp .env.example app/.env        # edit EXPO_PUBLIC_SERVER_URL, e.g. ws://192.168.1.50:8080
+cp .env.example app/.env        # for local play set EXPO_PUBLIC_SERVER_URL=ws://192.168.1.50:8080
 npm run app
 ```
 
@@ -69,13 +69,32 @@ cd server && npm run e2e         # two bots play a real match against a real ser
 
 ### Deploying the server
 
+**Google Cloud Run (default hosting).** The app's default server is the Cloud Run service
+`wss://glowfront-server-535180937153.us-east1.run.app`. To deploy your own copy:
+
+```bash
+gcloud config set project YOUR_PROJECT_ID
+scripts/deploy-cloudrun.sh glowfront-server us-east1     # service name, region
+```
+
+The script stages `server/` + `shared/` with production dependencies only and uploads them (no server-side build, so it also
+works on the no-billing Google Cloud Starter Tier). Notes:
+
+- It deploys with `--max=1`: rooms live in server memory, so every player must reach the same instance. Never raise this
+  without moving room state to a shared store.
+- Cloud Run caps a single WebSocket connection at the request timeout (up to 60 min). The client automatically reconnects
+  and resumes its seat using its session token, so a match survives the reconnect.
+- Point the app at your service by setting `EXPO_PUBLIC_SERVER_URL=wss://<your-service-host>` (or in-app **Settings**).
+
+**Anywhere else.** Any host that runs a Docker container or Node 22 and supports WebSockets works (Render, Fly.io, Railway,
+a VPS…):
+
 ```bash
 docker build -t glowfront-server .
 docker run -p 8080:8080 glowfront-server    # put a TLS-terminating proxy in front for wss://
 ```
 
-`GET /healthz` returns `{ ok: true, rooms: n }`. Any host that runs a Docker container or Node 22 and supports
-WebSockets works (Fly.io, Render, Railway, a VPS…). State is in memory; a single instance is enough for a party game.
+`GET /healthz` returns `{ ok: true, rooms: n }`. State is in memory; a single instance is enough for a party game.
 
 ### Building installable apps
 

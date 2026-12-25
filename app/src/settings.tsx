@@ -10,7 +10,7 @@ export interface Settings {
   ageConfirmed: boolean;
 }
 
-export const DEFAULT_SERVER_URL = process.env.EXPO_PUBLIC_SERVER_URL ?? 'ws://localhost:8080';
+export const DEFAULT_SERVER_URL = process.env.EXPO_PUBLIC_SERVER_URL ?? 'wss://glowfront-server-535180937153.us-east1.run.app';
 
 const DEFAULTS: Settings = {
   name: '',
